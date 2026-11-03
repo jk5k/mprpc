@@ -1,0 +1,10 @@
+stages:
+  - test
+
+hello:
+  stage: test
+  image: docker.1ms.run/library/alpine:3.20
+  script:
+    - echo "hello from k8s-runner executor"
+    - uname -a
+    - cat /etc/os-release | head -2

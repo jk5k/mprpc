@@ -1,0 +1,25 @@
+# 配置consumer服务 job管理跑完就结束的任务
+#该JOBapply后
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: mprpc-consumer
+  namespace: study
+spec:
+  backoffLimit: 0 #指定任务失败后重试的次数为0
+  template:
+    spec:
+      restartPolicy: Never #指定任务重启策略为Never 任务跑完就结束 Never/OnFailure
+      containers:
+        - name: consumer
+          image: mprpc:v1
+          imagePullPolicy: IfNotPresent #如果本地有镜像 则不拉取 如果没有 则拉取
+          args: ["/app/consumer","-i","/app/test.conf"] #指定consumer的配置文件为test.conf
+          envFrom:
+            - configMapRef:
+                name: mprpc-config
+          env:
+            - name: POD_IP
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.podIP

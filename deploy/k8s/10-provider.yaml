@@ -1,0 +1,43 @@
+# 配置provider服务
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mprpc-provider
+  namespace: study
+spec:
+  replicas: 1 
+  selector:
+    matchLabels:
+      app: mprpc-provider
+  template:
+    metadata:
+      labels:
+        app: mprpc-provider
+    spec:
+      containers:
+        - name: provider
+          image: mprpc:v1
+          imagePullPolicy: IfNotPresent #如果本地有镜像 则不拉取 如果没有 则拉取
+          #args覆盖镜像的CMD 给docker容器启动脚本传递参数 exec /app/provider -i /app/test.conf
+          args: ["/app/provider","-i","/app/test.conf"] #指定provider的配置文件为test.conf
+          ports: 
+            - containerPort: 8000 #声明provider的端口为8000 8000 是rpc服务的默认端口 也可以是其他端口
+          envFrom: #从configmap中获取环境变量
+            - configMapRef:
+                name: mprpc-config
+          env:
+            - name: POD_IP #添加环境变量 POD_IP 用于在provider的配置文件中使用pod的IP地址
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.podIP #获取pod的IP地址
+          #添加探针 用于检查provider端口是否正常运行
+          readinessProbe:
+            tcpSocket:
+              port: 8000 #指定provider的端口为8000 8000 是rpc服务的默认端口 也可以是其他端口
+            initialDelaySeconds: 3 #指定初始延迟时间为3秒 用于等待provider启动完成
+            periodSeconds: 5 #指定探针的周期时间为5秒 用于检查provider是否正常运行
+          livenessProbe:
+            tcpSocket:
+              port: 8000 #指定provider的端口为8000 8000 是rpc服务的默认端口 也可以是其他端口
+            initialDelaySeconds: 3 #指定初始延迟时间为3秒 用于等待provider启动完成
+            periodSeconds: 5 #指定探针的周期时间为5秒 用于检查provider是否正常运行

@@ -1,0 +1,10 @@
+#配置zkIP和port
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: mprpc-config
+  namespace: study
+data:
+  ZOOKEEPER_IP: "zk-hs.study.svc.cluster.local" #zookeeper的IP zk-hs.study.svc.cluster.local 是k8s的service name
+  ZOOKEEPER_PORT: "2181" #zookeeper的端口 2181 是zookeeper的默认端口 也可以是其他端口
+  RPC_PORT: "8000" #rpc服务的端口 8000 是rpc服务的默认端口 也可以是其他端口
