@@ -12,7 +12,7 @@ spec:
       restartPolicy: Never #指定任务重启策略为Never 任务跑完就结束 Never/OnFailure
       containers:
         - name: consumer
-          image: mprpc:v1
+          image: mprpc:v2
           imagePullPolicy: IfNotPresent #如果本地有镜像 则不拉取 如果没有 则拉取
           args: ["/app/consumer","-i","/app/test.conf"] #指定consumer的配置文件为test.conf
           envFrom:

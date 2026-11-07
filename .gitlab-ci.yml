@@ -1,10 +1,54 @@
+# mprpc CI 流水线：编译 → 构建镜像 → 推私有仓库
 stages:
-  - test
+  - build
+  - package
 
-hello:
-  stage: test
-  image: docker.1ms.run/library/alpine:3.20
+variables:
+  # 私有镜像仓库地址（宿主机在 kind 网段的 IP）
+  REGISTRY: 172.19.0.1:5001
+  IMAGE_NAME: study/mprpc
+  # DinD 关闭 TLS，使用 2375 明文端口
+  DOCKER_HOST: tcp://docker:2375
+  DOCKER_TLS_CERTDIR: ""
+  DOCKER_DRIVER: overlay2
+
+# ---------- 编译阶段 ----------
+build:
+  stage: build
+  image: ${REGISTRY}/study/mprpc-builder:v1
   script:
-    - echo "hello from k8s-runner executor"
-    - uname -a
-    - cat /etc/os-release | head -2
+    - echo "=== CMake 配置 ==="
+    - cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+    - echo "=== 编译 ==="
+    - cmake --build build -j2
+    - echo "=== 产物 ==="
+    - ls -lh bin/
+    # 把运行时需要的 protobuf 动态库拷到 deploy/lib，供下一阶段打镜像
+    - cp /usr/local/lib/libprotobuf.so.23* deploy/lib/ 2>/dev/null || true
+    - ls -lh deploy/lib/
+  artifacts:
+    paths:
+      - bin/
+      - deploy/lib/
+    expire_in: 1 day
+
+# ---------- 打包镜像阶段 ----------
+package:
+  stage: package
+  image: docker.1ms.run/library/docker:27-cli
+  services:
+    - name: docker.1ms.run/library/docker:27-dind
+      command: ["--insecure-registry=172.19.0.1:5001", "--tls=false"]
+  script:
+    - echo "=== 登录私有仓库 ==="
+    - docker login -u admin -p admin123 ${REGISTRY} 2>/dev/null || true
+    - echo "=== 构建运行时镜像 ==="
+    - docker build -f deploy/Dockerfile -t ${REGISTRY}/${IMAGE_NAME}:${CI_COMMIT_SHORT_SHA} -t ${REGISTRY}/${IMAGE_NAME}:latest .
+    - echo "=== 推送镜像 ==="
+    - docker push ${REGISTRY}/${IMAGE_NAME}:${CI_COMMIT_SHORT_SHA}
+    - docker push ${REGISTRY}/${IMAGE_NAME}:latest
+    - echo "=== 验证 ==="
+    - docker images | grep mprpc
+  only:
+    - main
+    - master
