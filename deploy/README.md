@@ -32,3 +32,4 @@
 - 故障现象重现：删除注册者 Pod 后 get 报 Node does not exist，存活副本不补位
 - 恢复方式：Pod 重建后重新注册（单副本前提）
 - 后续改进方向：注册失败重试 + 多个 provider 用子节点列表存放（如 /xxx/GetFriendsList/provider-<n>）供 consumer 轮询
+

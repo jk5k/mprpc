@@ -78,7 +78,7 @@ package:
 deploy:
   stage: deploy
   image: 
-    name: docker.1ms.run/rancher/kubectl:v1.31.0
+    name: docker.1ms.run/alpine/k8s:1.31.0
     entrypoint: [""]
   needs: ["package"]
   script:
