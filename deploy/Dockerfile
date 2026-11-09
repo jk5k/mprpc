@@ -1,4 +1,4 @@
-ARG BASE_IMAGE=docker.1ms.run/library/ubuntu:22.04
+ARG BASE_IMAGE=172.19.0.1:5001/library/ubuntu:22.04
 FROM  ${BASE_IMAGE} 
 #添加国内加速源
 RUN sed -i 's|http://archive.ubuntu.com|http://mirrors.tuna.tsinghua.edu.cn|g; \

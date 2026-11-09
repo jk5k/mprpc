@@ -54,7 +54,7 @@ package:
         --destination "${IMAGE}:latest" \
         --insecure \
         --insecure-pull \
-        --build-arg BASE_IMAGE=docker.1ms.run/library/ubuntu:22.04 \
+        --build-arg BASE_IMAGE=172.19.0.1:5001/library/ubuntu:22.04 \
         --push-retry 3 \
         --cache=true \
         --cache-repo="${REGISTRY}/study/mprpc-cache" \
