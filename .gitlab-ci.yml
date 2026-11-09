@@ -1,54 +1,77 @@
-# mprpc CI 流水线：编译 → 构建镜像 → 推私有仓库
+#编译 + 打包 双job
+# builder.Dockerfile定义编译环境 deploy/Dockerfile 定义运行时镜像
+# 每当有新的commit时，都会触发job，先编译项目需要的两个二进制库和动态连接库，再打包成镜像
 stages:
   - build
   - package
 
+#变量
 variables:
-  # 私有镜像仓库地址（宿主机在 kind 网段的 IP）
-  REGISTRY: 172.19.0.1:5001
-  IMAGE_NAME: study/mprpc
-  # DinD 关闭 TLS，使用 2375 明文端口
-  DOCKER_HOST: tcp://docker:2375
-  DOCKER_TLS_CERTDIR: ""
-  DOCKER_DRIVER: overlay2
+#172.19.0.1 kind网桥地址 也就是registy所在的宿主机
+  REGISTRY: "172.19.0.1:5001"
+  IMAGE: "$REGISTRY/study/mprpc"
 
-# ---------- 编译阶段 ----------
-build:
+compile:
   stage: build
-  image: ${REGISTRY}/study/mprpc-builder:v1
+  # 镜像环境：muduo+protobuf+zookeeper_mt
+  image: "$REGISTRY/study/mprpc-builder:v1"
+  #protoc 编译出proto文件 并生成头文件
+  #cmake 编译项目
+  #cp 复制protobuf和zookeeper_mt动态链接库到deploy/lib目录下
   script:
-    - echo "=== CMake 配置 ==="
-    - cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-    - echo "=== 编译 ==="
+    - mkdir -p deploy/lib
+    # -I include路径 cpp_out 输出目录
+    - protoc -I src --cpp_out=src src/rpcheader.proto
+    - mv src/rpcheader.pb.h src/include/rpcheader.pb.h
+    - protoc -I example --cpp_out=example example/friend.proto
+    - protoc -I example --cpp_out=example example/user.proto
+    #-S 项目根目录 -B 构建目录 -DCMAKE_BUILD_TYPE=Debug 构建类型 --build 构建目录 -j2 并行度2
+    # 编译项目
+    - cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug
     - cmake --build build -j2
-    - echo "=== 产物 ==="
-    - ls -lh bin/
-    # 把运行时需要的 protobuf 动态库拷到 deploy/lib，供下一阶段打镜像
-    - cp /usr/local/lib/libprotobuf.so.23* deploy/lib/ 2>/dev/null || true
-    - ls -lh deploy/lib/
-  artifacts:
+    - cp -av /usr/lib/x86_64-linux-gnu/libprotobuf.so.23* deploy/lib/
+    - cp -av /usr/lib/x86_64-linux-gnu/libzookeeper_mt.so.2* deploy/lib/
+  artifacts: #用于跨job传文件给package job使用
     paths:
       - bin/
       - deploy/lib/
-    expire_in: 1 day
+      #删除策略防止gitlab将artifacts越存越多
+    expire_in: 1 hour
 
-# ---------- 打包镜像阶段 ----------
 package:
   stage: package
-  image: docker.1ms.run/library/docker:27-cli
-  services:
-    - name: docker.1ms.run/library/docker:27-dind
-      command: ["--insecure-registry=172.19.0.1:5001", "--tls=false"]
+  image:
+    name: gcr.io/kaniko-project/executor:v1.23.2-debug
+    entrypoint: [""]
+  needs: ["compile"]
   script:
-    - echo "=== 登录私有仓库 ==="
-    - docker login -u admin -p admin123 ${REGISTRY} 2>/dev/null || true
-    - echo "=== 构建运行时镜像 ==="
-    - docker build -f deploy/Dockerfile -t ${REGISTRY}/${IMAGE_NAME}:${CI_COMMIT_SHORT_SHA} -t ${REGISTRY}/${IMAGE_NAME}:latest .
-    - echo "=== 推送镜像 ==="
-    - docker push ${REGISTRY}/${IMAGE_NAME}:${CI_COMMIT_SHORT_SHA}
-    - docker push ${REGISTRY}/${IMAGE_NAME}:latest
-    - echo "=== 验证 ==="
-    - docker images | grep mprpc
-  only:
-    - main
-    - master
+  #- |是YAML 的 字面块标量 ：把后面缩进的内容原样当成 一个字符串 传给 shell，中间换行保留、`\` 原样保留（由 shell 自己处理续行）。等价于写成一行但可读性好得多。
+    - | 
+      /kaniko/executor \
+        --context "${CI_PROJECT_DIR}" \
+        --dockerfile "${CI_PROJECT_DIR}/deploy/Dockerfile" \
+        --destination "${IMAGE}:${CI_COMMIT_SHORT_SHA}" \
+        --destination "${IMAGE}:latest" \
+        --insecure \
+        --insecure-pull \
+        --build-arg BASE_IMAGE=docker.1ms.run/library/ubuntu:22.04 \
+        --push-retry 3 \
+        --cache=true \
+        --cache-repo="${REGISTRY}/study/mprpc-cache" \
+        --snapshot-mode=redo
+  # dind方案
+  # image: docker.1ms.run/library/docker:27-cli
+  # # 打包镜像使用dind服务
+  # services:
+  #   - name: docker
+  #     image: docker.1ms.run/library/docker:27-dind
+  #     alias: docker
+  #     command: ["--insecure-registry=172.19.0.1:5001", "--tls=false"]
+  # variables:
+  #   DOCKER_HOST: tcp://docker:2375
+  #   DOCKER_TLS_CERTDIR: ""
+  # needs: ["compile"]
+  # script:
+  #   - docker build --build-arg BASE_IMAGE=docker.1ms.run/library/ubuntu:22.04 -f deploy/Dockerfile -t "$IMAGE:$CI_COMMIT_SHORT_SHA" -t "$IMAGE:latest" .
+  #   - docker push "$IMAGE:$CI_COMMIT_SHORT_SHA"
+  #   - docker push "$IMAGE:latest"
