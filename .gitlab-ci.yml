@@ -1,10 +1,10 @@
-#编译 + 打包 双job
+#编译 + 打包 + 部署 job
 # builder.Dockerfile定义编译环境 deploy/Dockerfile 定义运行时镜像
 # 每当有新的commit时，都会触发job，先编译项目需要的两个二进制库和动态连接库，再打包成镜像
 stages:
   - build
   - package
-
+  - deploy 
 #变量
 variables:
 #172.19.0.1 kind网桥地址 也就是registy所在的宿主机
@@ -75,3 +75,18 @@ package:
   #   - docker build --build-arg BASE_IMAGE=docker.1ms.run/library/ubuntu:22.04 -f deploy/Dockerfile -t "$IMAGE:$CI_COMMIT_SHORT_SHA" -t "$IMAGE:latest" .
   #   - docker push "$IMAGE:$CI_COMMIT_SHORT_SHA"
   #   - docker push "$IMAGE:latest"
+deploy:
+  stage: deploy
+  image: 
+    name: docker.1ms.run/rancher/kubectl:v1.31.0
+    entrypoint: [""]
+  needs: ["package"]
+  script:
+    # 1)先确保资源存在
+    - kubectl apply -k deploy/k8s
+    # 2)再把镜像达到本次commit的sha 就是修改了spec.template.spec.containers[name=provider].image
+    - kubectl -n study set image deployment/mprpc-provider provider="$IMAGE:$CI_COMMIT_SHORT_SHA"
+    # 3) 阻塞等滚动更新完成，失败就红，不回滚也算失败
+    - kubectl -n study rollout status deployment/mprpc-provider --timeout=180s
+    # 4) 打一份现场快照进job日志
+    - kubectl -n study get pods -l app=mprpc-provider -o wide

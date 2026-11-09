@@ -16,8 +16,8 @@ spec:
     spec:
       containers:
         - name: provider
-          image: mprpc:v2
-          imagePullPolicy: IfNotPresent #如果本地有镜像 则不拉取 如果没有 则拉取
+          image: 172.19.0.1:5001/study/mprpc:latest
+          imagePullPolicy: Always #每次启动容器都都从registry拉取镜像
           #args覆盖镜像的CMD 给docker容器启动脚本传递参数 exec /app/provider -i /app/test.conf
           args: ["/app/provider","-i","/app/test.conf"] #指定provider的配置文件为test.conf
           ports: 
