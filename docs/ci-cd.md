@@ -1,0 +1,7 @@
+- 整体链路 ：push → GitLab → Runner 起 Pod → compile（builder 镜像）→ package（kaniko）→ deploy（kubectl）
+- 为什么用 builder 镜像 ：编译环境固定，避免"我机器上能编译"
+- 为什么用 kaniko 而不是 DinD ：DinD 要 privileged，K8s executor 里起 docker daemon 等于开了个特权后门,而且kaniko更加轻量化
+- 为什么 tag 用 sha 不用 latest ：可追溯、可回滚
+- Runner 怎么拿到集群权限 ：in-cluster SA + RoleBinding（最小权限）
+- 踩过的坑 （至少写 3 条，从你真实经历里挑）：
+- helper 镜像拉不动 / executor 拼写错误 / protobuf 版本不一致 / 探针太激进导致重启

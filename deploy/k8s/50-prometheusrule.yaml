@@ -1,0 +1,67 @@
+#prometheus 规则文件 用于定义报警规则
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: mprpc-alerts
+  namespace: study
+  labels:
+    release: kube-prom #prometheus只会认这个release标签
+spec:
+  groups: #groups 是prometheus 规则文件的根元素，每个group都是一个报警规则
+    - name: mprpc.rules
+      interval: 30s #每30秒执行一次报警规则
+      rules:
+      # 1. 抓取失败：Prometheus自己抓不到这个target 
+        - alert: MprpcProviderDown #报警规则名称
+          expr: up{job="mprpc-provider"} == 0 #expr 是报警规则的表达式，当up指标为0时，触发报警
+          for: 1m
+          labels:
+            severity: critical #报警等级为critical 
+            service: mprpc #报警服务为mprpc 
+          annotations:
+            summary: "provider 抓取失败 ({{ $labels.instance }})" #报警摘要
+            description: "Prometheus 连续一分钟抓不到该实例，进程可能已挂或端口不通" #报警描述
+      # 2. 业务流量归零
+        - alert: MprpcTrafficZero
+          # rate 在"时序完全不存在"时返回空而非 0，空==0 仍是空 → 告警哑火。
+          # absent() 在指标不存在时返回 1，专门兜住"服务重启后从没被调用"的场景。
+          expr: sum(rate(mprpc_rpc_requests_total[5m])) == 0 or absent(mprpc_rpc_requests_total)
+          for: 3m
+          labels:
+            severity: warning #报警等级为warning 
+            service: mprpc #报警服务为mprpc 
+          annotations:
+            summary: "RPC 业务流量归零" #报警摘要
+            description: "最近5分钟没有任务RPC调用。若服务本应有流量，说明服务发现或链路已断" #报警描述
+
+      # 3. 长尾延迟：P99 超 50ms
+        - alert: MprpcHighLatencyP99
+          expr: histogram_quantile(0.99, sum by(le) (rate(mprpc_rpc_latency_seconds_bucket[5m]))) > 0.05
+          for: 2m 
+          labels:
+            severity: warning #报警等级为warning 
+            service: mprpc #报警服务为mprpc 
+          annotations:
+            summary: "P99 延迟超过 50ms" #报警摘要
+            description: "当前 P99 ≈ {{ $value | humanizeDuration }}" #报警描述
+
+      # 4. ZK 连接断开
+        - alert: MprpcZkDisconnected
+          expr: mprpc_zk_connected == 0
+          for: 1m
+          labels:
+            severity: critical
+            service: mprpc
+          annotations:
+            summary: "provider 与 Zookeeper 断开"
+            description: "服务发现已失效，新请求无法定位 provider。"
+
+      # 5. 容器异常重启
+        - alert: MprpcPodRestarting
+          expr: increase(kube_pod_container_status_restarts_total{namespace="study"}[10m]) >0
+          labels:
+            severity: warning
+            service: mprpc
+          annotations:
+            summary: "Pod {{ $labels.pod }} 10 分钟内重启过" #报警摘要
+            description: "重启次数：{{ $value }}, 检查 OOMKilled / 探针失败。" #报警描述

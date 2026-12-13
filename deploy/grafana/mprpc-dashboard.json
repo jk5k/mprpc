@@ -1,0 +1,66 @@
+{
+  "annotations": { "list": [] },
+  "editable": true,
+  "graphTooltip": 0,
+  "panels": [
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "reqps", "custom": { "drawStyle": "line", "fillOpacity": 10 } }, "overrides": [] },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+      "id": 1,
+      "options": { "legend": { "displayMode": "list", "placement": "bottom" }, "tooltip": { "mode": "multi" } },
+      "targets": [
+        { "expr": "sum by(method) (rate(mprpc_rpc_requests_total{status=\"ok\"}[1m]))", "legendFormat": "{{method}}", "refId": "A" }
+      ],
+      "title": "QPS by method",
+      "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "s", "custom": { "drawStyle": "line", "fillOpacity": 0 } }, "overrides": [] },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+      "id": 2,
+      "options": { "legend": { "displayMode": "list", "placement": "bottom" }, "tooltip": { "mode": "multi" } },
+      "targets": [
+        { "expr": "histogram_quantile(0.50, sum by(le) (rate(mprpc_rpc_latency_seconds_bucket[5m])))", "legendFormat": "P50", "refId": "A" },
+        { "expr": "histogram_quantile(0.90, sum by(le) (rate(mprpc_rpc_latency_seconds_bucket[5m])))", "legendFormat": "P90", "refId": "B" },
+        { "expr": "histogram_quantile(0.99, sum by(le) (rate(mprpc_rpc_latency_seconds_bucket[5m])))", "legendFormat": "P99", "refId": "C" }
+      ],
+      "title": "RPC latency (P50 / P90 / P99)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "percentunit", "min": 0, "custom": { "drawStyle": "line", "fillOpacity": 20 } }, "overrides": [] },
+      "description": "status 标签当前恒为 ok（CallMethod 的 controller 传 nullptr），此面板用于验证口径。真实错误率需接入 Mprpccontroller 后生效。",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 8 },
+      "id": 3,
+      "options": { "legend": { "displayMode": "list", "placement": "bottom" }, "tooltip": { "mode": "single" } },
+      "targets": [
+        { "expr": "(sum(rate(mprpc_rpc_requests_total{status=\"error\"}[5m])) or vector(0)) / clamp_min(sum(rate(mprpc_rpc_requests_total[5m])), 1e-9)", "legendFormat": "error rate", "refId": "A" }
+      ],
+      "title": "Error rate",
+      "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "thresholds": { "mode": "absolute", "steps": [ { "color": "red", "value": null }, { "color": "green", "value": 1 } ] } }, "overrides": [] },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 8 },
+      "id": 4,
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "orientation": "horizontal", "textMode": "auto", "colorMode": "background" },
+      "targets": [
+        { "expr": "mprpc_zk_connected", "legendFormat": "ZK connected", "refId": "A" },
+        { "expr": "mprpc_registered_methods", "legendFormat": "registered methods", "refId": "B" }
+      ],
+      "title": "Service discovery health",
+      "type": "stat"
+    }
+  ],
+  "refresh": "10s",
+  "schemaVersion": 39,
+  "tags": ["mprpc", "rpc"],
+  "time": { "from": "now-15m", "to": "now" },
+  "title": "mprpc RPC Service",
+  "uid": "mprpc-rpc",
+  "version": 1
+}

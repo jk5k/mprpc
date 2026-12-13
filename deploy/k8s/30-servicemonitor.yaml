@@ -1,0 +1,37 @@
+#service +  servicemonitor
+# 1.service 用于暴露8080端口
+# 2.servicemonitor 监听service，通过定义labels标签让prometheus自动发现该服务
+
+apiVersion: v1
+kind: Service
+metadata:
+ name: mprpc-provider
+ namespace: study
+ labels:
+  app: mprpc-provider
+spec:
+  selector:
+    app: mprpc-provider  #选中暴露pod内带有mprpc-provider标签的
+  ports:
+    - name: rpc
+      port: 8000
+      targetPort: 8000
+    - name: metrics
+      port: 8080
+      targetPort: 8080
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: mprpc-provider
+  namespace: study
+  labels:
+    release: kube-prom #prometheus只会认这个release标签
+spec:
+  selector:
+    matchLabels:
+      app: mprpc-provider
+  endpoints:  #指定监听的端口为metrics
+    - port: metrics
+      path: /metrics
+      interval: 15s

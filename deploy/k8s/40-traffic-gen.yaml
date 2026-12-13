@@ -1,0 +1,44 @@
+#不断跑consumer，生成流量
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mprpc-traffic
+  namespace: study
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: mprpc-traffic
+  template:
+    metadata:
+      labels:
+        app: mprpc-traffic
+    spec:
+      containers:
+        - name: traffic
+          image: mprpc:v16
+          imagePullPolicy: IfNotPresent
+          # 不覆盖 ENTRYPOINT：让 entrypoint.sh 先生成 test.conf，再 exec 下面的参数
+          args:
+            - /bin/sh
+            - -c
+            - |
+              while true; do
+                # timeout 保护：某次调用卡住（比如 Pod 轮换、ZK 会话超时）时
+                # 不能把整个循环拖死，否则流量生成器就静默失效了
+                timeout 10 /app/consumer -i /app/test.conf >/dev/null 2>&1 || true
+                sleep 1
+              done
+          envFrom:
+            - configMapRef:
+                name: mprpc-config
+          env:
+            - name: POD_IP
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.podIP
+          resources:
+            requests:
+              memory: 32Mi
+            limits:
+              memory: 128Mi
