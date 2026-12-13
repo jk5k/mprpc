@@ -1,0 +1,66 @@
+# Headless Service：提供固定 DNS 名
+apiVersion: v1
+kind: Service
+metadata:
+  name: zk-hs
+  namespace: study
+spec:
+  clusterIP: None #不分配集群IP ，只提供DNS解析
+  publishNotReadyAddresses: true #未Ready的Pod也发布DNS记录（有状态应用必需，否则选举地址解析不了自己）
+  selector:
+    app: zk #在集群里找到所有标签为zk的Pod 找到zk012 记录到DNS：zk-0.zk-hs -> Pod IP
+  ports:
+    - port: 2181 #Service 自己暴露的端口（客户端连这个）
+
+  
+---
+apiVersion: apps/v1
+kind: StatefulSet  #statefulSet 有状态应用，每个pod都有一个唯一的域名，用于访问其他pod
+metadata:
+  name: zk
+  namespace: study
+spec:
+  serviceName: zk-hs #关联的Service
+  replicas: 3 #pod的数量
+  selector: #选择器：根据标签选择pod
+    matchLabels:
+      app: zk
+  template: 
+    metadata:
+      labels:
+        app: zk
+    spec:
+      containers:
+        - name: zk
+          image: docker.1ms.run/library/zookeeper:3.8
+          # 从主机名 zk-0/zk-1/zk-2 抠出序号+1 作为 myid（zk 要求纯数字，从1开始）
+          # ${HOSTNAME##*-} 是 shell 参数展开：砍掉最后一个"-"前的部分，zk-0 → 0
+          command: ["sh", "-c"]
+          args: ["export ZOO_MY_ID=$(( ${HOSTNAME##*-} + 1 )) && exec /docker-entrypoint.sh zkServer.sh start-foreground"]
+          env:
+            - name: ZOO_SERVERS 
+              # 注意：官方镜像 entrypoint 用未加引号的 for 循环拆分，按空格分词，必须用空格分隔不能用逗号
+              value: "server.1=zk-0.zk-hs:2888:3888;2181 server.2=zk-1.zk-hs:2888:3888;2181 server.3=zk-2.zk-hs:2888:3888;2181"
+              #server.N=主机名:选举端口:同步端口;客户端端口 
+              #service就是把zk-0.zk-hs 这个域名解析成IP到需要的其他Pod上 
+          ports:
+            - containerPort: 2181 #容器的端口(声明作用)
+          volumeMounts: #挂载卷到容器目录
+            - name: data        # 和下面 volumeClaimTemplates 的 metadata.name 对上
+              mountPath: /data  # zk 官方镜像的数据目录，挂上去数据就持久化了
+      #由于不同pod可能在相同的节点上，所以需要配置亲和性，将zk012 分别放到不同的节点上
+      affinity:
+        podAntiAffinity: #Pod反亲和性：根据标签选择pod，将zk012 分别放到不同的节点上
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - labelSelector: #根据标签选择pod
+                matchLabels:
+                  app: zk
+              topologyKey: kubernetes.io/hostname #根据节点标签选择pod
+  volumeClaimTemplates: #【和 template 同级】每个副本自动生成一张独立 PVC（StatefulSet 的"每人一块盘"）
+  - metadata:
+      name: data #模板名，会拼上 Pod 名生成 data-zk-0 / data-zk-1 / data-zk-2
+    spec:
+      accessModes: ["ReadWriteOnce"] #单节点读写（local-path 只支持这个）
+      resources:
+        requests:
+          storage: 1Gi

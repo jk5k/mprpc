@@ -3,6 +3,7 @@ build/
 bin/
 *.o
 *.a
+a.out
 
 #第三方依赖与运行时库 （CI 内编译/拷贝）
 deploy/lib/
@@ -14,7 +15,7 @@ third_party/
 
 #工具与IDE
 .cache/
-.clangd/
+.clangd
 compile_commands.json
 .vscode/settings.json
 
