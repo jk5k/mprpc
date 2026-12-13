@@ -6,12 +6,12 @@
 #include <vector>
 #include "logger.h"
 
-class FriendService : public fixbug::FiendServiceRpc
+class FriendService : public fixbug::FriendServiceRpc
 {
 public:
     std::vector<std::string> GetFriendsList(uint32_t userid)
     {
-        std::cout << "do GetFriendsList service! userid:" << userid << std::endl;
+        LOG_INFO("get_friends_list userid=%d", userid);
         std::vector<std::string> vec;
         vec.push_back("gao yang");
         vec.push_back("liu hong");
@@ -40,9 +40,6 @@ public:
 
 int main(int argc, char **argv)
 {
-    LOG_ERR("ddddd");
-    LOG_INFO("ddddd");
-
     // 调用框架的初始化操作
     MprpcApplication::Init(argc, argv);
 

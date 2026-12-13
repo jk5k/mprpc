@@ -1,0 +1,53 @@
+pipeline {
+  agent any
+
+  environment {
+    REGISTRY = '172.19.0.1:5001'
+    IMAGE    = "${REGISTRY}/study/mprpc"
+  }
+
+  options {
+    timestamps()
+    timeout(time: 20, unit: 'MINUTES')
+    buildDiscarder(logRotator(numToKeepStr: '10'))
+  }
+
+  stages {
+    stage('Compile') {
+      steps {
+        sh 'mkdir -p deploy/lib'
+        sh 'protoc -I src --cpp_out=src src/rpcheader.proto'
+        sh 'mv src/rpcheader.pb.h src/include/rpcheader.pb.h'
+        sh 'protoc -I example --cpp_out=example example/friend.proto'
+        sh 'protoc -I example --cpp_out=example example/user.proto'
+        sh 'cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug && cmake --build build -j2'
+        sh 'cp -av /usr/lib/x86_64-linux-gnu/libprotobuf.so.23* deploy/lib/'
+        sh 'cp -av /usr/lib/x86_64-linux-gnu/libzookeeper_mt.so.2* deploy/lib/'
+      }
+      post { success { archiveArtifacts artifacts: 'bin/**', fingerprint: true } }
+    }
+
+    stage('Package') {
+      steps {
+        sh """
+          docker build -f deploy/Dockerfile \\
+            --build-arg BASE_IMAGE=docker.1ms.run/library/ubuntu:22.04 \\
+            -t ${IMAGE}:${env.GIT_COMMIT.take(8)} -t ${IMAGE}:latest .
+          docker push ${IMAGE}:${env.GIT_COMMIT.take(8)}
+          docker push ${IMAGE}:latest
+        """
+      }
+    }
+
+    stage('Deploy') {
+      steps {
+        sh "kubectl -n study set image deployment/mprpc-provider provider=${IMAGE}:${env.GIT_COMMIT.take(8)}"
+        sh 'kubectl -n study rollout status deployment/mprpc-provider --timeout=180s'
+      }
+    }
+  }
+
+  post {
+    failure { echo "流水线失败，看 $(env.BUILD_URL)" }
+  }
+}
