@@ -22,4 +22,13 @@ RUN sed -i "s|http://archive.ubuntu.com|${APT_MIRROR}|g; \
  && cmake --build /tmp/muduo/build -j2 --target install \
  && ldconfig && rm -rf /tmp/muduo
 
+ # prometheus-cpp 只装 core（指标注册与序列化），不装 pull/push，避免引入 civetweb、curl、openssl
+ # 关掉 compression 避免额外依赖 zlib，TextSerializer 不需要压缩
+ RUN git clone --depth 1 --recursive https://github.com/jupp0r/prometheus-cpp /tmp/prometheus-cpp \
+ && cmake -S /tmp/prometheus-cpp -B /tmp/prometheus-cpp/build \
+        -DCMAKE_INSTALL_PREFIX=/usr/local -DCMAKE_BUILD_TYPE=Release \
+        -DENABLE_PULL=OFF -DENABLE_PUSH=OFF -DENABLE_TESTING=OFF -DENABLE_COMPRESSION=OFF \
+ && cmake --build /tmp/prometheus-cpp/build -j2 --target install \
+ && ldconfig && rm -rf /tmp/prometheus-cpp
+
  WORKDIR /src

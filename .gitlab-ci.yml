@@ -14,7 +14,7 @@ variables:
 compile:
   stage: build
   # 镜像环境：muduo+protobuf+zookeeper_mt
-  image: "$REGISTRY/study/mprpc-builder:v1"
+  image: "$REGISTRY/study/mprpc-builder:v2"
   #protoc 编译出proto文件 并生成头文件
   #cmake 编译项目
   #cp 复制protobuf和zookeeper_mt动态链接库到deploy/lib目录下
