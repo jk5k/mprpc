@@ -1,5 +1,24 @@
+#编译产物
 build/
 bin/
-deploy/lib/
 *.o
 *.a
+
+#第三方依赖与运行时库 （CI 内编译/拷贝）
+deploy/lib/
+third_party/
+
+#protobuf 生成物
+*.pb.cc
+*.pb.h
+
+#工具与IDE
+.cache/
+.clangd/
+compile_commands.json
+.vscode/settings.json
+
+#演示素材
+evidence/
+*.mp4
+
